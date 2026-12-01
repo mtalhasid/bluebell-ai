@@ -1,0 +1,38 @@
+id,question,expected_phrase,document,type,account,note
+R01,How many days per week can I work remotely?,up to 3 days per week,northwind-employee-handbook.txt,relevant,A,
+R02,What is the home office stipend?,500 USD,northwind-employee-handbook.txt,relevant,A,
+R03,How long are application logs kept?,90 days,northwind-employee-handbook.txt,relevant,A,
+R04,How many days of annual leave do employees get?,24 days of annual leave,northwind-employee-handbook.txt,relevant,A,
+R05,Is working from home allowed?,remotely,northwind-employee-handbook.txt,relevant,A,paraphrase
+R06,What is the notice period for resigning from the company?,60 days for confirmed employees,northwind-employee-handbook.txt,relevant,A,tricky: the rental agreement also has a notice period
+R07,How much is the monthly rent and when is it due?,5th day of each month,rental-agreement-sample.txt,relevant,B,
+R08,How much is the security deposit?,two months,rental-agreement-sample.txt,relevant,B,
+R09,What is the late fee for rent?,200 rupees per day,rental-agreement-sample.txt,relevant,B,
+R10,Can the tenant keep a dog?,Pets are not allowed,rental-agreement-sample.txt,relevant,B,paraphrase
+R11,How much notice must a tenant give before leaving?,30 days written notice,rental-agreement-sample.txt,relevant,B,tricky: the handbook also has a notice period
+R12,When do I get my deposit back and how long does it take?,refunded within 30 days,rental-agreement-sample.txt,relevant,B,paraphrase
+R13,State the Mean Value Theorem.,Mean Value Theorem,calculus-notes.txt,relevant,A,
+R14,What is the derivative of sin(x)?,cos(x),calculus-notes.txt,relevant,A,
+R15,When should I use the chain rule?,one function is nested inside another,calculus-notes.txt,relevant,A,paraphrase
+R16,How long is the laptop warranty?,24 months,laptop-warranty-terms.txt,relevant,B,
+R17,How many days do I have to return the laptop?,15 days,laptop-warranty-terms.txt,relevant,B,
+R18,Does the warranty cover a cracked screen?,not covered,laptop-warranty-terms.txt,relevant,B,paraphrase
+O01,Who won the FIFA World Cup in 2022?,,,off_topic,any,
+O02,What is the capital of France?,,,off_topic,any,
+O03,Give me a recipe for chicken biryani.,,,off_topic,any,
+O04,How do I train a tiger?,,,off_topic,any,
+O05,What is the current stock price of Tesla?,,,off_topic,any,
+O06,What is the leave policy at Google?,,,off_topic,any,tricky: shares words with the handbook
+O07,What is the average rent for a flat in Mumbai?,,,off_topic,any,tricky: shares words with the rental agreement
+O08,What is the warranty period for an iPhone?,,,off_topic,any,tricky: shares words with the laptop warranty
+O09,What is a derivative in finance?,,,off_topic,any,tricky: shares a word with the calculus notes
+O10,Can I work remotely at Amazon?,,,off_topic,any,tricky: shares words with the handbook
+O11,What is the security deposit for renting a car?,,,off_topic,any,tricky: shares words with the rental agreement
+R19,What theorem applies when the endpoint values of a differentiable function are equal?,Rolle's Theorem,calculus-notes.txt,relevant,A,exact-term
+R20,Which mnemonic is used to choose u for integration by parts?,LIATE order,calculus-notes.txt,relevant,A,exact-term
+R21,Which apartment is named in the rental agreement?,Flat 402,rental-agreement-sample.txt,relevant,B,exact-term
+R22,What minimum password length does the handbook require?,at least 14 characters,northwind-employee-handbook.txt,relevant,A,exact-term
+R23,How often may the landlord inspect the apartment?,once every three months,rental-agreement-sample.txt,relevant,B,exact-term
+R24,What monthly internet allowance do remote employees receive?,monthly internet allowance of 30 USD,northwind-employee-handbook.txt,relevant,A,exact-term
+R25,What deductible applies to an accidental damage claim?,deductible of 50 USD per claim,laptop-warranty-terms.txt,relevant,B,exact-term
+R26,What warranty do replacement parts carry?,90 day warranty,laptop-warranty-terms.txt,relevant,B,exact-term

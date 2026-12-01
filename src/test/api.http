@@ -1,0 +1,339 @@
+@baseUrl = http://localhost:8080
+@accessToken = paste-access-token-here
+@refreshToken = paste-refresh-token-here
+@sessionId = paste-session-id-here
+@documentId = paste-document-id-here
+
+###############################################################################
+# 1. Health
+###############################################################################
+
+GET {{baseUrl}}/api/v1/health
+
+# Expected 200 OK:
+# {
+#   "status": "UP"
+# }
+
+###############################################################################
+# 2. Google OAuth2 & Token Management
+# Open in browser to sign in with Google:
+#   Local:      http://localhost:8080/oauth2/authorization/google
+#   Production: https://bluebell-server.onrender.com/oauth2/authorization/google
+# Redirects to: {FRONTEND_URL}/oauth2/redirect?accessToken=...&refreshToken=...
+###############################################################################
+
+### Refresh Token
+POST {{baseUrl}}/api/v1/auth/refresh
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Success",
+#   "data": {
+#     "accessToken": "eyJ...",
+#     "refreshToken": "eyJ..."
+#   }
+# }
+
+### Logout
+POST {{baseUrl}}/api/v1/auth/logout
+Content-Type: application/json
+
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Success",
+#   "data": null
+# }
+
+### Get Current User (Protected)
+GET {{baseUrl}}/api/v1/auth/me
+Authorization: Bearer {{accessToken}}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Success",
+#   "data": {
+#     "id": "uuid",
+#     "username": "Talha Ahmed",
+#     "email": "talha@gmail.com",
+#     "createdAt": "2026-11-29T10:00:00",
+#     "updatedAt": "2026-11-29T10:00:00"
+#   }
+# }
+
+### Delete Current User (Protected)
+DELETE {{baseUrl}}/api/v1/auth/me
+Authorization: Bearer {{accessToken}}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Success",
+#   "data": null
+# }
+
+###############################################################################
+# 3. Documents / RAG Ingestion (Protected)
+###############################################################################
+
+### Upload Document (Postman: Body -> form-data -> Key: "file" [Type: File])
+POST {{baseUrl}}/api/v1/documents
+Authorization: Bearer {{accessToken}}
+Content-Type: multipart/form-data; boundary=boundary
+
+--boundary
+Content-Disposition: form-data; name="file"; filename="notes.pdf"
+Content-Type: application/pdf
+
+< ./notes.pdf
+--boundary--
+
+# Expected 202 Accepted (returns immediately while @Async parses, chunks, and embeds):
+# {
+#   "success": true,
+#   "statusCode": 202,
+#   "message": "Document accepted for processing",
+#   "data": {
+#     "id": "doc-uuid",
+#     "fileName": "notes.pdf",
+#     "contentType": "application/pdf",
+#     "status": "PENDING",
+#     "chunkCount": 0,
+#     "errorMessage": null,
+#     "createdAt": "2026-11-29T10:05:00"
+#   }
+# }
+
+### List My Documents
+GET {{baseUrl}}/api/v1/documents?page=0&size=20
+Authorization: Bearer {{accessToken}}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Documents fetched",
+#   "data": {
+#     "content": [
+#       {
+#         "id": "doc-uuid",
+#         "fileName": "notes.pdf",
+#         "contentType": "application/pdf",
+#         "status": "READY",
+#         "chunkCount": 8,
+#         "errorMessage": null,
+#         "createdAt": "2026-11-29T10:05:00"
+#       }
+#     ]
+#   }
+# }
+
+### Poll Document Status (PENDING -> PROCESSING -> READY / FAILED)
+GET {{baseUrl}}/api/v1/documents/{{documentId}}
+Authorization: Bearer {{accessToken}}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Document fetched",
+#   "data": {
+#     "id": "doc-uuid",
+#     "fileName": "notes.pdf",
+#     "contentType": "application/pdf",
+#     "status": "READY",
+#     "chunkCount": 8,
+#     "errorMessage": null,
+#     "createdAt": "2026-11-29T10:05:00"
+#   }
+# }
+
+### Delete Document (cascades to all its vector chunks)
+DELETE {{baseUrl}}/api/v1/documents/{{documentId}}
+Authorization: Bearer {{accessToken}}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Document deleted",
+#   "data": null
+# }
+
+###############################################################################
+# 4. Chat - Non-Streaming (Protected)
+###############################################################################
+
+### New Chat (searches all user's READY docs, or normal chat if none uploaded)
+POST {{baseUrl}}/api/v1/chat
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "prompt": "What are the main findings in my document?",
+  "sessionId": null,
+  "documentId": null
+}
+
+# Expected 201 Created (with citations when RAG chunks match):
+# {
+#   "success": true,
+#   "statusCode": 201,
+#   "message": "Chat Processed",
+#   "data": {
+#     "sessionId": "session-uuid",
+#     "reply": "Based on your notes [1], the main findings are...",
+#     "citations": [
+#       {
+#         "documentId": "doc-uuid",
+#         "fileName": "notes.pdf",
+#         "chunkIndex": 2,
+#         "snippet": "Relevant excerpt from the matched chunk...",
+#         "similarity": 0.812
+#       }
+#     ]
+#   }
+# }
+
+### Scoped to a Specific Document + Follow-up (auto-rewrites query from history)
+POST {{baseUrl}}/api/v1/chat
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "prompt": "Can you explain the second point in more detail?",
+  "sessionId": "{{sessionId}}",
+  "documentId": "{{documentId}}"
+}
+
+# Expected 201 Created:
+# {
+#   "success": true,
+#   "statusCode": 201,
+#   "message": "Chat Processed",
+#   "data": {
+#     "sessionId": "session-uuid",
+#     "reply": "In section [1], the second point states...",
+#     "citations": [ ... ]
+#   }
+# }
+
+### Out-of-Scope Question ("I don't know" guardrail - skips LLM call)
+POST {{baseUrl}}/api/v1/chat
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "prompt": "What is the weather forecast in Tokyo today?",
+  "sessionId": "{{sessionId}}",
+  "documentId": "{{documentId}}"
+}
+
+# Expected 201 Created:
+# {
+#   "success": true,
+#   "statusCode": 201,
+#   "message": "Chat Processed",
+#   "data": {
+#     "sessionId": "session-uuid",
+#     "reply": "I couldn't find relevant information in your uploaded documents to answer this question.",
+#     "citations": []
+#   }
+# }
+
+###############################################################################
+# 5. Chat - SSE Streaming (Protected)
+# Note: Use Postman raw SSE or fetch()/@microsoft/fetch-event-source on frontend
+###############################################################################
+
+### Stream Chat Response
+POST {{baseUrl}}/api/v1/chat/stream
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+Accept: text/event-stream
+
+{
+  "prompt": "Summarize the key points from my uploaded file",
+  "sessionId": null,
+  "documentId": null
+}
+
+# Expected 200 OK (Content-Type: text/event-stream):
+# event:meta
+# data:{"sessionId":"session-uuid","citations":[{"documentId":"doc-uuid","fileName":"notes.pdf","chunkIndex":0,"snippet":"...","similarity":0.804}]}
+#
+# event:token
+# data:{"text":"Here"}
+#
+# event:token
+# data:{"text":" is a summary"}
+#
+# event:done
+# data:[DONE]
+
+###############################################################################
+# 6. Chat Sessions & History (Protected)
+###############################################################################
+
+### List Chat Sessions (optional &search=...)
+GET {{baseUrl}}/api/v1/chat/sessions?page=0&size=20
+Authorization: Bearer {{accessToken}}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Chat Sessions fetched",
+#   "data": {
+#     "content": [
+#       {
+#         "id": "session-uuid",
+#         "title": "Document Summary",
+#         "createdAt": "2026-11-29T10:10:00"
+#       }
+#     ]
+#   }
+# }
+
+### Get Session History (includes persisted citations on MODEL messages)
+GET {{baseUrl}}/api/v1/chat/history/{{sessionId}}
+Authorization: Bearer {{accessToken}}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Chat messages fetched",
+#   "data": [
+#     { "role": "USER", "content": "...", "createdAt": "...", "citations": [] },
+#     { "role": "MODEL", "content": "...", "createdAt": "...", "citations": [ ... ] }
+#   ]
+# }
+
+### Delete Session
+DELETE {{baseUrl}}/api/v1/chat/history/{{sessionId}}
+Authorization: Bearer {{accessToken}}
+
+# Expected 200 OK:
+# {
+#   "success": true,
+#   "statusCode": 200,
+#   "message": "Session Deleted",
+#   "data": null
+# }

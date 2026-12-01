@@ -1,0 +1,34 @@
+# Calculus Notes (Sample)
+
+## 1. Limits
+The limit of f(x) as x approaches a is L if f(x) gets arbitrarily close to L as x gets close to a. A function is continuous at a if the limit of f(x) as x approaches a equals f(a). A limit can fail to exist if the left-hand and right-hand limits are different.
+
+## 2. Definition of the Derivative
+The derivative of f at x is f'(x) = lim (h -> 0) [f(x + h) - f(x)] / h. It gives the instantaneous rate of change of f, and the slope of the tangent line at x.
+
+## 3. Basic Derivative Rules
+Power rule: d/dx x^n = n x^(n-1).
+Derivative of sine: d/dx sin(x) = cos(x).
+Derivative of cosine: d/dx cos(x) = -sin(x).
+Derivative of the exponential: d/dx e^x = e^x.
+Derivative of the natural logarithm: d/dx ln(x) = 1/x.
+
+## 4. Product Rule, Quotient Rule and Chain Rule
+Product rule: (fg)' = f'g + fg'.
+Quotient rule: (f/g)' = (f'g - fg') / g^2.
+Chain rule: if y = f(g(x)), then dy/dx = f'(g(x)) * g'(x). Use the chain rule when one function is nested inside another, for example d/dx sin(3x) = 3 cos(3x).
+
+## 5. Rolle's Theorem
+If f is continuous on [a, b], differentiable on (a, b), and f(a) = f(b), then there is at least one point c in (a, b) such that f'(c) = 0.
+
+## 6. Mean Value Theorem
+If f is continuous on [a, b] and differentiable on (a, b), then there is at least one point c in (a, b) such that f'(c) = (f(b) - f(a)) / (b - a). In words: somewhere in the interval, the instantaneous rate of change equals the average rate of change. Rolle's Theorem is the special case where f(a) = f(b).
+
+## 7. L'Hopital's Rule
+If the limit of f(x)/g(x) gives the form 0/0 or infinity/infinity, then the limit equals the limit of f'(x)/g'(x), provided that limit exists.
+
+## 8. Fundamental Theorem of Calculus
+Part 1: if F(x) is the integral of f(t) from a to x, then F'(x) = f(x). Part 2: the integral of f(x) from a to b equals F(b) - F(a), where F is any antiderivative of f.
+
+## 9. Integration by Parts
+Integration by parts comes from the product rule: the integral of u dv = uv - the integral of v du. Choose u using the LIATE order: Logarithmic, Inverse trigonometric, Algebraic, Trigonometric, Exponential. Example: the integral of x e^x dx = x e^x - e^x + C.

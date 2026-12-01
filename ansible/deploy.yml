@@ -1,0 +1,5 @@
+- name: Deploy bluebell application
+  hosts: all
+  gather_facts: true
+  roles:
+    - app_deploy

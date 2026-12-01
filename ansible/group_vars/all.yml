@@ -1,0 +1,5 @@
+aws_region: "eu-north-1"
+ecr_repository_url: "ACCOUNT_ID.dkr.ecr.eu-north-1.amazonaws.com/bluebell-app"
+app_container_name: "bluebell"
+app_port: 8080
+ssm_prefix: "/bluebell/dev"

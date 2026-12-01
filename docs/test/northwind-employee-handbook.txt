@@ -1,0 +1,23 @@
+Northwind Labs - Employee Handbook (Sample)
+Version 3.2
+
+1. Remote Work
+Employees may work remotely up to 3 days per week with manager approval. All remote employees must be available during core hours, 11:00 to 16:00 IST. Fully remote arrangements require written approval from the department head and are reviewed every six months. Employees working remotely must use the company VPN when accessing internal systems.
+
+2. Home Office Stipend
+New employees receive a one-time home office stipend of 500 USD for a desk and chair. In addition, a monthly internet allowance of 30 USD is paid to all remote employees. Stipend claims must be submitted within 60 days of joining, with receipts attached. Items bought with the stipend remain the property of the employee.
+
+3. Leave Policy
+Employees receive 24 days of annual leave per year. Up to 8 unused days may be carried forward to the next year; any extra days lapse on 31 March. Sick leave is 12 days per year. A medical certificate is required for sick leave longer than 3 consecutive days. Paid maternity leave is 16 weeks and paid paternity leave is 4 weeks. Public holidays are listed in the annual calendar published each January.
+
+4. Data Retention
+Customer records are kept for 7 years after the end of the contract. Application logs are kept for 90 days and then deleted automatically. Encrypted backups are retained for 35 days. Data deletion requests from customers are processed within 30 days. Employee personal data is retained for 5 years after an employee leaves the company. Access to production data requires approval from the security team and is logged.
+
+5. Expense Claims
+Expense claims must be submitted within 30 days of the expense, with receipts. Meals above 25 USD per person need prior approval from a manager. Travel must be booked through the company travel portal. Claims are reimbursed in the next payroll cycle after approval.
+
+6. Resignation and Notice
+The notice period for resignation is 60 days for confirmed employees and 30 days for employees on probation. The company may waive part of the notice period at its discretion. Final settlement is paid within 45 days of the last working day. Company laptops and access cards must be returned on the last working day.
+
+7. Information Security
+Passwords must be at least 14 characters and changed every 180 days. Multi-factor authentication is mandatory for all company accounts. Lost devices must be reported to the security team within 24 hours. Customer data must never be copied to personal devices or personal cloud storage.
