@@ -1,7 +1,7 @@
 package com.bluebell.config;
 
-import com.bluebell.security.JwtFilter;
-import com.bluebell.security.OAuth2LoginHandler;
+import com.bluebell.middleware.JwtFilter;
+import com.bluebell.service.auth.OAuth2LoginHandler;
 import jakarta.servlet.DispatcherType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;

@@ -76,18 +76,6 @@ Authorization: Bearer {{accessToken}}
 #   }
 # }
 
-### Delete Current User (Protected)
-DELETE {{baseUrl}}/api/v1/auth/me
-Authorization: Bearer {{accessToken}}
-
-# Expected 200 OK:
-# {
-#   "success": true,
-#   "statusCode": 200,
-#   "message": "Success",
-#   "data": null
-# }
-
 ###############################################################################
 # 3. Documents / RAG Ingestion (Protected)
 ###############################################################################
@@ -177,88 +165,7 @@ Authorization: Bearer {{accessToken}}
 # }
 
 ###############################################################################
-# 4. Chat - Non-Streaming (Protected)
-###############################################################################
-
-### New Chat (searches all user's READY docs, or normal chat if none uploaded)
-POST {{baseUrl}}/api/v1/chat
-Authorization: Bearer {{accessToken}}
-Content-Type: application/json
-
-{
-  "prompt": "What are the main findings in my document?",
-  "sessionId": null,
-  "documentId": null
-}
-
-# Expected 201 Created (with citations when RAG chunks match):
-# {
-#   "success": true,
-#   "statusCode": 201,
-#   "message": "Chat Processed",
-#   "data": {
-#     "sessionId": "session-uuid",
-#     "reply": "Based on your notes [1], the main findings are...",
-#     "citations": [
-#       {
-#         "documentId": "doc-uuid",
-#         "fileName": "notes.pdf",
-#         "chunkIndex": 2,
-#         "snippet": "Relevant excerpt from the matched chunk...",
-#         "similarity": 0.812
-#       }
-#     ]
-#   }
-# }
-
-### Scoped to a Specific Document + Follow-up (auto-rewrites query from history)
-POST {{baseUrl}}/api/v1/chat
-Authorization: Bearer {{accessToken}}
-Content-Type: application/json
-
-{
-  "prompt": "Can you explain the second point in more detail?",
-  "sessionId": "{{sessionId}}",
-  "documentId": "{{documentId}}"
-}
-
-# Expected 201 Created:
-# {
-#   "success": true,
-#   "statusCode": 201,
-#   "message": "Chat Processed",
-#   "data": {
-#     "sessionId": "session-uuid",
-#     "reply": "In section [1], the second point states...",
-#     "citations": [ ... ]
-#   }
-# }
-
-### Out-of-Scope Question ("I don't know" guardrail - skips LLM call)
-POST {{baseUrl}}/api/v1/chat
-Authorization: Bearer {{accessToken}}
-Content-Type: application/json
-
-{
-  "prompt": "What is the weather forecast in Tokyo today?",
-  "sessionId": "{{sessionId}}",
-  "documentId": "{{documentId}}"
-}
-
-# Expected 201 Created:
-# {
-#   "success": true,
-#   "statusCode": 201,
-#   "message": "Chat Processed",
-#   "data": {
-#     "sessionId": "session-uuid",
-#     "reply": "I couldn't find relevant information in your uploaded documents to answer this question.",
-#     "citations": []
-#   }
-# }
-
-###############################################################################
-# 5. Chat - SSE Streaming (Protected)
+# 4. Chat - SSE Streaming (Protected)
 # Note: Use Postman raw SSE or fetch()/@microsoft/fetch-event-source on frontend
 ###############################################################################
 
@@ -271,12 +178,16 @@ Accept: text/event-stream
 {
   "prompt": "Summarize the key points from my uploaded file",
   "sessionId": null,
-  "documentId": null
+  "documentId": null,
+  "responseStyle": "auto"
 }
 
 # Expected 200 OK (Content-Type: text/event-stream):
+# event:status
+# data:{"step":"searching","message":"Searching your documents..."}
+#
 # event:meta
-# data:{"sessionId":"session-uuid","citations":[{"documentId":"doc-uuid","fileName":"notes.pdf","chunkIndex":0,"snippet":"...","similarity":0.804}]}
+# data:{"sessionId":"session-uuid"}
 #
 # event:token
 # data:{"text":"Here"}
@@ -284,11 +195,14 @@ Accept: text/event-stream
 # event:token
 # data:{"text":" is a summary"}
 #
+# event:citations
+# data:[{"documentId":"doc-uuid","fileName":"notes.pdf","chunkIndex":0,"snippet":"...","similarity":0.804}]
+#
 # event:done
 # data:[DONE]
 
 ###############################################################################
-# 6. Chat Sessions & History (Protected)
+# 5. Chat Sessions & History (Protected)
 ###############################################################################
 
 ### List Chat Sessions (optional &search=...)

@@ -1,8 +1,6 @@
-package com.bluebell.service.chat;
+package com.bluebell.service.llm;
 
 import com.bluebell.dto.external.GroqRequest;
-import com.bluebell.dto.response.LlmResult;
-import com.bluebell.dto.response.RetrievedChunk;
 import com.bluebell.entity.ChatMessage;
 import reactor.core.publisher.Flux;
 
@@ -10,25 +8,8 @@ import java.util.List;
 
 public interface LlmService {
 
-    LlmResult generateResponse(
-            List<ChatMessage> history,
-            String prompt,
-            List<RetrievedChunk> contextChunks,
-            Integer maxTokens,
-            String reasoningEffort);
-
-    Flux<String> streamResponse(
-            List<ChatMessage> history,
-            String prompt,
-            List<RetrievedChunk> contextChunks,
-            String model,
-            Integer maxTokens,
-            String reasoningEffort,
-            String responseStyle
-    );
-
-    // Streams raw messages via WebClient SSE from Groq using a named Resilience4j instance
-    Flux<String> streamResponse(
+    // Streams chat/builder messages via WebClient SSE from Groq using a named Resilience4j instance
+    Flux<String> stream(
             List<GroqRequest.Message> messages,
             String model,
             Integer maxTokens,

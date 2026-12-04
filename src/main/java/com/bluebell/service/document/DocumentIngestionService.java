@@ -33,6 +33,8 @@ public class DocumentIngestionService {
     @Value("${app.document-recovery.enabled:true}")
     private boolean documentRecoveryEnabled;
 
+    // Status recovery on startup: resets rows stuck in PROCESSING to FAILED.
+    // Limitation: in-memory upload bytes are lost on restart, so interrupted uploads cannot be auto-resumed.
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void recoverStuckDocumentsOnStartup() {
@@ -46,24 +48,27 @@ public class DocumentIngestionService {
         log.info("Starting async processing for document {} (user {})", documentId, userId);
 
         try {
+            // step 1 : get the document from the database and set its status to PROCESSING
             Document document = documentRepository.findById(documentId)
                     .orElseThrow(() -> new IllegalStateException("Document not found: " + documentId));
             document.setStatus(DocumentStatus.PROCESSING);
             documentRepository.save(document);
 
+            //step 2 : extract text from the file bytes using Apache Tika
             String rawText = new Tika().parseToString(new ByteArrayInputStream(fileBytes));
             if (rawText == null || rawText.isBlank()) {
                 throw new IllegalStateException("No text content extracted from file: " + fileName);
             }
             log.info("Extracted {} characters from {}", rawText.length(), fileName);
 
+            //step 3: split the text into chunks and upsert to Upstash Vector
             List<String> chunks = chunkText(rawText);
             if (chunks.isEmpty()) {
                 throw new IllegalStateException("Document produced zero chunks: " + fileName);
             }
             log.info("Split {} into {} chunks", fileName, chunks.size());
 
-            // Upsert to Upstash Vector FIRST; only mark READY in Postgres after Upstash succeeds
+            // STEP 4: Upsert to Upstash Vector FIRST; only mark READY in Postgres after Upstash succeeds
             vectorStoreService.upsertChunks(userId, documentId, fileName, chunks);
 
             document.setStatus(DocumentStatus.READY);
@@ -80,14 +85,6 @@ public class DocumentIngestionService {
                 doc.setErrorMessage(msg.substring(0, Math.min(msg.length(), 500)));
                 documentRepository.save(doc);
             });
-        }
-    }
-
-    private void cleanupPartialVectors(UUID userId, UUID documentId) {
-        try {
-            vectorStoreService.deleteDocument(userId, documentId);
-        } catch (Exception cleanupErr) {
-            log.warn("Partial Upstash cleanup failed for doc {}: {}", documentId, cleanupErr.getMessage());
         }
     }
 
@@ -126,5 +123,13 @@ public class DocumentIngestionService {
         }
 
         return chunks;
+    }
+
+    private void cleanupPartialVectors(UUID userId, UUID documentId) {
+        try {
+            vectorStoreService.deleteDocument(userId, documentId);
+        } catch (Exception cleanupErr) {
+            log.warn("Partial Upstash cleanup failed for doc {}: {}", documentId, cleanupErr.getMessage());
+        }
     }
 }

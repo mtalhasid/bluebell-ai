@@ -40,10 +40,11 @@ public class VectorStoreService {
     public void upsertChunks(UUID userId, UUID documentId, String fileName, List<String> chunks) {
         validateConfig();
         String namespace = userId.toString();
-        String auth = "Bearer " + vectorProperties.token();
+        String auth = authHeader();
         int batchSize = ragProperties.batchSize();
-        Retry retry = retryRegistry.retry("vector");
+        Retry retry = vectorRetry();
 
+        // create batches
         for (int i = 0; i < chunks.size(); i += batchSize) {
             int end = Math.min(i + batchSize, chunks.size());
             List<UpstashUpsertItem> batch = new ArrayList<>(end - i);
@@ -63,10 +64,78 @@ public class VectorStoreService {
         log.info("Upserted {} chunks to Upstash Vector (namespace={}, doc={})", chunks.size(), namespace, documentId);
     }
 
-    public List<RetrievedChunk> retrieveRaw(UUID userId, String query, UUID documentId) {
-        return retrieve(userId, query, documentId).chunks();
+    private RetrievalResult retrieve(UUID userId, String query, UUID documentId) {
+        // step 1: query dense embeddings first to get top matches and their scores (ex: chunk A = 0.91, chunk B = 0.85, chunk C = 0.72)
+        UpstashQueryResponse denseResponse = queryUpstash(userId, query, documentId, "DENSE");
+        if (denseResponse == null || denseResponse.result() == null) {
+            return new RetrievalResult(List.of(), null);
+        }
+
+        // step 2 - dense: filter out matches below the similarity threshold and store their scores (ex: chunk A = 0.91, chunk B = 0.85, chunk C = 0.72, threshold = 0.8 => keep A and B)
+        List<UpstashQueryResponse.Match> denseMatches = denseResponse.result();
+        Double topScore = denseMatches.stream()
+                .map(UpstashQueryResponse.Match::score)
+                .max(Double::compareTo)
+                .orElse(null);
+
+        // step 3 - dense: convert matches to RetrievedChunk objects, sorted by similarity (ex: chunk A = 0.91, chunk B = 0.85..)
+        List<RetrievedChunk> denseChunks = denseMatches.stream()
+                .filter(match -> match.data() != null)
+                .map(match -> toRetrievedChunk(match, documentId, match.score()))
+                .sorted((left, right) -> Double.compare(right.similarity(), left.similarity()))
+                .toList();
+        
+        // step 4 - dense: create a map of match IDs to their scores for filtering hybrid matches later (ex: Map{chunk A = 0.91, chunk B = 0.85})
+        double threshold = ragProperties.similarityThreshold();
+        Map<String, Double> denseScores = new HashMap<>();
+        for (UpstashQueryResponse.Match match : denseMatches) {
+            if (match.data() != null && match.score() >= threshold) {
+                denseScores.put(match.id(), match.score());
+            }
+        }
+        if (denseScores.isEmpty()) {
+            return new RetrievalResult(denseChunks, topScore);
+        }
+
+        // step 1 - hybrid: query hybrid embeddings to get matches that may have been missed by dense embeddings (ex: chunk A = 0.91, chunk B = 0.85, chunk C = 0.72, chunk D = 0.78)
+        // hybrid combine semantic AND keyword search, so it can find matches that dense embeddings may have missed (ex: chunk D = 0.78)
+        UpstashQueryResponse hybridResponse = queryUpstash(userId, query, documentId, "HYBRID");
+        if (hybridResponse == null || hybridResponse.result() == null) {
+            return new RetrievalResult(List.of(), topScore);
+        }
+        
+        // step 2 - hybrid: filter out matches that are already in denseScores and convert to RetrievedChunk objects (ex: chunk D = 0.78)
+        List<RetrievedChunk> hybridChunks = new ArrayList<>();
+        for (UpstashQueryResponse.Match match : hybridResponse.result()) {
+            Double denseScore = denseScores.get(match.id());
+            if (denseScore != null && match.data() != null) {
+                hybridChunks.add(toRetrievedChunk(match, documentId, denseScore));
+            }
+        }
+        return new RetrievalResult(hybridChunks, topScore);
     }
 
+    // Uses WebClient for HTTP DELETE with JSON body
+    public void deleteDocument(UUID userId, UUID documentId) {
+        validateConfig();
+        String baseUrl = vectorProperties.url().replaceAll("/+$", "");
+        String url = baseUrl + "/delete/" + userId;
+        Retry retry = vectorRetry();
+
+        Retry.decorateRunnable(retry, () -> webClient.method(HttpMethod.DELETE)
+                .uri(url)
+                .header("Authorization", authHeader())
+                .bodyValue(Map.of("prefix", documentId + ":"))
+                .retrieve()
+                .toBodilessEntity()
+                .block()).run();
+
+        log.info("Deleted vectors with prefix {}: from Upstash namespace {}", documentId, userId);
+    }
+
+
+    // keeps the matches above the similarity threshold and applies relative score cutoff to avoid low-quality matches
+    // (0.8 - 0.15 = 0.65) 0.15 relative score cutoff means that if the top match has a score of 0.8, then any match below 0.65 will be dropped
     public RetrievalResult retrieveWithScore(UUID userId, String query, UUID documentId) {
         RetrievalResult retrieval = retrieve(userId, query, documentId);
         double threshold = ragProperties.similarityThreshold();
@@ -94,78 +163,15 @@ public class VectorStoreService {
         return new RetrievalResult(chunks, retrieval.topScore());
     }
 
-    // Uses WebClient for HTTP DELETE with JSON body (prefix delete avoids scanning)
-    public void deleteDocument(UUID userId, UUID documentId) {
-        validateConfig();
-        String baseUrl = vectorProperties.url().replaceAll("/+$", "");
-        String url = baseUrl + "/delete/" + userId;
-        Retry retry = retryRegistry.retry("vector");
-
-        Retry.decorateRunnable(retry, () -> webClient.method(HttpMethod.DELETE)
-                .uri(url)
-                .header("Authorization", "Bearer " + vectorProperties.token())
-                .bodyValue(Map.of("prefix", documentId + ":"))
-                .retrieve()
-                .toBodilessEntity()
-                .block()).run();
-
-        log.info("Deleted vectors with prefix {}: from Upstash namespace {}", documentId, userId);
-    }
-
-    private RetrievalResult retrieve(UUID userId, String query, UUID documentId) {
-        UpstashQueryResponse denseResponse = queryUpstash(userId, query, documentId, "DENSE");
-        if (denseResponse == null || denseResponse.result() == null) {
-            return new RetrievalResult(List.of(), null);
-        }
-
-        List<UpstashQueryResponse.Match> denseMatches = denseResponse.result();
-        Double topScore = denseMatches.stream()
-                .map(UpstashQueryResponse.Match::score)
-                .max(Double::compareTo)
-                .orElse(null);
-        List<RetrievedChunk> denseChunks = denseMatches.stream()
-                .filter(match -> match.data() != null)
-                .map(match -> toRetrievedChunk(match, documentId, match.score()))
-                .sorted((left, right) -> Double.compare(right.similarity(), left.similarity()))
-                .toList();
-
-        double threshold = ragProperties.similarityThreshold();
-        Map<String, Double> denseScores = new HashMap<>();
-        for (UpstashQueryResponse.Match match : denseMatches) {
-            if (match.data() != null && match.score() >= threshold) {
-                denseScores.put(match.id(), match.score());
-            }
-        }
-        if (denseScores.isEmpty()) {
-            return new RetrievalResult(denseChunks, topScore);
-        }
-
-        UpstashQueryResponse hybridResponse = queryUpstash(userId, query, documentId, "HYBRID");
-        if (hybridResponse == null || hybridResponse.result() == null) {
-            return new RetrievalResult(List.of(), topScore);
-        }
-
-        List<RetrievedChunk> hybridChunks = new ArrayList<>();
-        for (UpstashQueryResponse.Match match : hybridResponse.result()) {
-            Double denseScore = denseScores.get(match.id());
-            if (denseScore != null && match.data() != null) {
-                hybridChunks.add(toRetrievedChunk(match, documentId, denseScore));
-            }
-        }
-        return new RetrievalResult(hybridChunks, topScore);
-    }
-
     private UpstashQueryResponse queryUpstash(UUID userId, String query, UUID documentId, String queryMode) {
         validateConfig();
         String namespace = userId.toString();
-        String auth = "Bearer " + vectorProperties.token();
         String filter = documentId != null ? "documentId = '" + documentId + "'" : null;
         UpstashQueryRequest request = new UpstashQueryRequest(
                 query, ragProperties.topK(), true, true, filter, queryMode);
 
-        Retry retry = retryRegistry.retry("vector");
-        return Retry.decorateSupplier(retry,
-                () -> vectorClient.queryData(namespace, auth, request)).get();
+        return Retry.decorateSupplier(vectorRetry(),
+                () -> vectorClient.queryData(namespace, authHeader(), request)).get();
     }
 
     private RetrievedChunk toRetrievedChunk(
@@ -185,5 +191,17 @@ public class VectorStoreService {
                 || vectorProperties.token() == null || vectorProperties.token().isBlank()) {
             throw new AppException("Upstash Vector credentials are not configured", HttpStatus.SERVICE_UNAVAILABLE);
         }
+    }
+
+    private String authHeader() {
+        return "Bearer " + vectorProperties.token();
+    }
+
+    private Retry vectorRetry() {
+        return retryRegistry.retry("vector");
+    }
+
+    public List<RetrievedChunk> retrieveRaw(UUID userId, String query, UUID documentId) {
+        return retrieve(userId, query, documentId).chunks();
     }
 }

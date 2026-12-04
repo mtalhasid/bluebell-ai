@@ -5,7 +5,6 @@ import com.bluebell.dto.response.UserResponse;
 import com.bluebell.entity.User;
 import com.bluebell.exception.AppException;
 import com.bluebell.repository.UserRepository;
-import com.bluebell.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -59,14 +58,6 @@ public class AuthServiceImpl implements AuthService {
         User user = getUserByRefreshToken(token);
         user.setRefreshToken(null);
         userRepository.save(user);
-    }
-
-    @Override
-    @Transactional
-    public void deleteUser(UUID id) {
-        User user = userRepository.findById(id)
-                .orElseThrow(() -> new AppException("User not found", HttpStatus.NOT_FOUND));
-        userRepository.delete(user);
     }
 
     @Override

@@ -9,8 +9,4 @@ public record ChatMessageResponse(
     String content,
     LocalDateTime createdAt,
     List<Citation> citations
-) {
-    public ChatMessageResponse(Role role, String content, LocalDateTime createdAt) {
-        this(role, content, createdAt, List.of());
-    }
-}
+) {}

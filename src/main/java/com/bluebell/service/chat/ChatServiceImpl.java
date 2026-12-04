@@ -2,41 +2,42 @@ package com.bluebell.service.chat;
 
 import com.bluebell.config.GroqProperties;
 import com.bluebell.config.RagProperties;
+import com.bluebell.dto.external.GroqRequest;
 import com.bluebell.dto.request.ChatRequest;
-import com.bluebell.dto.response.*;
-import com.bluebell.entity.*;
+import com.bluebell.dto.response.ChatMessageResponse;
+import com.bluebell.dto.response.ChatSessionResponse;
+import com.bluebell.dto.response.Citation;
+import com.bluebell.dto.response.RetrievedChunk;
+import com.bluebell.entity.ChatMessage;
+import com.bluebell.entity.ChatSession;
+import com.bluebell.entity.DocumentStatus;
+import com.bluebell.entity.Role;
+import com.bluebell.entity.User;
 import com.bluebell.exception.AppException;
-import com.bluebell.repository.ChatMessageRepository;
-import com.bluebell.repository.ChatSessionRepository;
 import com.bluebell.repository.DocumentRepository;
-import com.bluebell.repository.UserRepository;
+import com.bluebell.service.llm.LlmService;
+import com.bluebell.service.llm.PromptTemplates;
+import com.bluebell.service.quota.ChatQuotaService;
 import com.bluebell.service.rag.VectorStoreService;
-import com.bluebell.service.ratelimit.RateLimitService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.cache.Cache;
-import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.codec.ServerSentEvent;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
+import reactor.core.publisher.FluxSink;
 import reactor.core.scheduler.Schedulers;
-import tools.jackson.databind.ObjectMapper;
 
-import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -46,17 +47,14 @@ public class ChatServiceImpl implements ChatService {
     private static final String EMPTY_ANSWER_ERROR =
             "AI service returned an empty answer after retry. Please try again.";
 
-    private final ChatSessionRepository sessionRepository;
-    private final ChatMessageRepository messageRepository;
+    private final ChatPersistenceHelper persistenceHelper;
+    private final ChatStreamHelper streamHelper;
     private final DocumentRepository documentRepository;
-    private final UserRepository userRepository;
     private final VectorStoreService vectorStoreService;
     private final LlmService llmService;
     private final GroqProperties groqProperties;
     private final RagProperties ragProperties;
-    private final RateLimitService rateLimitService;
-    private final CacheManager cacheManager;
-    private final ObjectMapper objectMapper;
+    private final ChatQuotaService chatQuotaService;
 
     private record PreparedChat(
             User user,
@@ -66,185 +64,68 @@ public class ChatServiceImpl implements ChatService {
             boolean noRelevantContext
     ) {}
 
-    @Override
-    @Transactional
-    @CacheEvict(value = "history", key = "#request.sessionId + ':v2'", condition = "#request.sessionId != null")
-    public ChatResponse chat(UUID userId, ChatRequest request) {
-        int chatCredits = chatCredits(request.responseStyle());
-        boolean chatLimitCounted = rateLimitService.checkChatLimit(userId, chatCredits);
-        try {
-            return processChat(userId, request, () -> {});
-        } catch (EmptyAnswerException e) {
-            refundChatLimit(userId, chatCredits, chatLimitCounted);
-            throw new AppException(EMPTY_ANSWER_ERROR, HttpStatus.SERVICE_UNAVAILABLE);
-        }
-    }
-
-    @Transactional
-    public ChatResponse chatWithEvaluation(
-            UUID userId, ChatRequest request, Runnable beforeGroqCall) {
-        return processChat(userId, request, beforeGroqCall);
-    }
-
-    private ChatResponse processChat(UUID userId, ChatRequest request, Runnable beforeGroqCall) {
-        PreparedChat prep = prepareChat(userId, request);
-
-        if (prep.noRelevantContext()) {
-            ChatSession session = prep.session() != null
-                    ? prep.session()
-                    : saveNewSession(prep.user(), fallbackTitle(request.prompt()));
-            saveMessage(session, Role.USER, request.prompt(), null);
-            saveMessage(session, Role.MODEL, PromptTemplates.REFUSAL_REPLY, List.of());
-            return new ChatResponse(session.getId(), PromptTemplates.REFUSAL_REPLY, List.of());
-        }
-
-        beforeGroqCall.run();
-        LlmResult llmResponse = llmService.generateResponse(
-                prep.history(),
-                request.prompt(),
-                prep.chunks(),
-                groqProperties.chatMaxTokens(),
-                groqProperties.chatReasoningEffort());
-        if (hasBlankAnswer(llmResponse)) {
-            beforeGroqCall.run();
-            llmResponse = llmService.generateResponse(
-                    prep.history(),
-                    request.prompt(),
-                    prep.chunks(),
-                    groqProperties.chatMaxTokens(),
-                    groqProperties.chatReasoningEffort());
-            if (hasBlankAnswer(llmResponse)) {
-                throw new EmptyAnswerException();
-            }
-        }
-
-        List<Citation> citations = citationsForAnswer(
-                llmResponse.answer(), prep.chunks().stream().map(Citation::from).toList());
-
-        ChatSession session = prep.session() != null
-                ? prep.session()
-                : saveNewSession(prep.user(), llmResponse.title() != null ? llmResponse.title() : "New Chat");
-
-        saveMessage(session, Role.USER, request.prompt(), null);
-        saveMessage(session, Role.MODEL, llmResponse.answer(), citations);
-
-        return new ChatResponse(session.getId(), llmResponse.answer(), citations);
-    }
+    private record StreamContext(
+            UUID userId,
+            UUID requestId,
+            int credits,
+            boolean counted,
+            AtomicBoolean refunded
+    ) {}
 
     @Override
     public Flux<ServerSentEvent<String>> streamChat(UUID userId, ChatRequest request) {
-        int chatCredits = chatCredits(request.responseStyle());
-        boolean chatLimitCounted = rateLimitService.checkChatLimit(userId, chatCredits);
+        // step 1 - calculate chat credits and check daily quota
+        int credits = chatQuotaService.creditsForStyle(request.responseStyle());
+        boolean counted = chatQuotaService.consumeCredits(userId, credits);
+        StreamContext ctx = new StreamContext(userId, UUID.randomUUID(), credits, counted, new AtomicBoolean(false));
 
+        // step 2 - create a Flux to handle the streaming of chat responses
         return Flux.create(sink -> {
+            // step 3 - use disposable to stop the stream if the client disconnects
             AtomicReference<Disposable> activeStream = new AtomicReference<>();
 
+            // step 4 - run the chat preparation and streaming in a background scheduler to avoid blocking the main thread
             Disposable prepTask = Schedulers.boundedElastic().schedule(() -> {
                 try {
-                    PreparedChat prep = prepareChat(userId, request, event -> {
-                        if (!sink.isCancelled()) {
-                            sink.next(event);
-                        }
-                    });
-                    if (sink.isCancelled()) {
-                        return;
-                    }
+                    // step 5 - prepare the chat (retrieve context, history, etc.) and emit status events to the client
+                    PreparedChat prep = prepareChat(userId, request, sink);
 
-                    // Persist session and user message before emitting meta/tokens
-                    ChatSession session = prep.session() != null
-                            ? prep.session()
-                            : saveNewSession(prep.user(), fallbackTitle(request.prompt()));
-                    saveMessage(session, Role.USER, request.prompt(), null);
+                    // step 6 - if an existing session is available use it, otherwise create a new one, save USER message, and emit meta event
+                    ChatSession session = persistenceHelper.saveUserTurn(prep.user(), prep.session(), request.prompt());
+                    sink.next(streamHelper.meta(session.getId()));
 
-                    List<Citation> citations = prep.chunks().stream().map(Citation::from).toList();
-                    sink.next(sse("meta", toJson(Map.of("sessionId", session.getId()))));
-
+                    // STEP 7 MAIN - if unrelated question is asked, give refusal reply and DO NOT CALL GROQ. This is to prevent the model from hallucinating and giving wrong answers when there is no relevant context.
                     if (prep.noRelevantContext()) {
-                        saveMessage(session, Role.MODEL, PromptTemplates.REFUSAL_REPLY, List.of());
-                        evictCaches(session.getId());
-                        sink.next(sse("token", toJson(Map.of("text", PromptTemplates.REFUSAL_REPLY))));
-                        sink.next(sse("done", "[DONE]"));
+                        persistenceHelper.saveMessage(session, Role.MODEL, PromptTemplates.REFUSAL_REPLY, List.of());
+                        persistenceHelper.evictHistoryCache(userId, session.getId());
+                        sink.next(streamHelper.token(PromptTemplates.REFUSAL_REPLY));
+                        sink.next(streamHelper.done());
                         sink.complete();
                         return;
                     }
 
-                    sink.next(statusEvent("generating", "Writing the answer..."));
-
-                    StringBuilder fullReply = new StringBuilder();
-                    Flux<String> answerStream = llmService.streamResponse(
-                                    prep.history(),
-                                    request.prompt(),
-                                    prep.chunks(),
-                                    groqProperties.model(),
-                                    groqProperties.chatMaxTokens(),
-                                    groqProperties.chatReasoningEffort(),
-                                    request.responseStyle())
-                            .switchIfEmpty(Flux.defer(() -> llmService.streamResponse(
-                                    prep.history(),
-                                    request.prompt(),
-                                    prep.chunks(),
-                                    groqProperties.model(),
-                                    groqProperties.chatMaxTokens(),
-                                    groqProperties.chatReasoningEffort(),
-                                    request.responseStyle())));
-                    Disposable streamSub = answerStream
-                            .doOnNext(fullReply::append)
-                            .map(token -> sse("token", toJson(Map.of("text", token))))
-                            .subscribe(
-                                    event -> {
-                                        if (!sink.isCancelled()) {
-                                            sink.next(event);
-                                        }
-                                    },
-                                    err -> {
-                                        log.error("SSE stream error for session {}: {}", session.getId(), err.getMessage(), err);
-                                        if (!sink.isCancelled()) {
-                                            sink.next(sse("error", toJson(Map.of("message", "AI service temporarily unavailable"))));
-                                            sink.complete();
-                                        }
-                                    },
-                                    () -> {
-                                        String answer = fullReply.toString();
-                                        if (answer.isBlank()) {
-                                            refundChatLimit(userId, chatCredits, chatLimitCounted);
-                                            evictCaches(session.getId());
-                                            if (!sink.isCancelled()) {
-                                                sink.next(sse("error", toJson(Map.of(
-                                                        "message", EMPTY_ANSWER_ERROR))));
-                                                sink.complete();
-                                            }
-                                            return;
-                                        }
-                                        List<Citation> answerCitations = citationsForAnswer(answer, citations);
-                                        saveMessage(session, Role.MODEL, answer, answerCitations);
-                                        evictCaches(session.getId());
-                                        if (!isRefusal(answer) && !sink.isCancelled()) {
-                                            sink.next(sse("citations", toJson(answerCitations)));
-                                        }
-                                        if (!sink.isCancelled()) {
-                                            sink.next(sse("done", "[DONE]"));
-                                            sink.complete();
-                                        }
-                                    }
-                            );
-                    activeStream.set(streamSub);
+                    // STEP 8 ACTUAL GROQ CALL - generate answer, stream tokens to the client, and save final answer + citations
+                    Disposable llmSub = generateAndSaveAnswer(sink, ctx, prep, session, request);
+                    activeStream.set(llmSub);
                     if (sink.isCancelled()) {
-                        streamSub.dispose();
+                        llmSub.dispose();
                     }
                 } catch (CancellationException ignored) {
-                    // Client disconnected during preparation
+                    // Client disconnected during preparation (conservative policy: no refund on client cancel)
                 } catch (Exception e) {
+                    refundIfEligible(ctx);
                     if (!sink.isCancelled()) {
                         log.error("SSE preparation failed for user {}: {}", userId, e.getMessage(), e);
                         String message = (e instanceof AppException appEx)
                                 ? appEx.getMessage()
                                 : "AI service temporarily unavailable";
-                        sink.next(sse("error", toJson(Map.of("message", message))));
+                        sink.next(streamHelper.error(message));
                         sink.complete();
                     }
                 }
             });
 
+            // Conservative billing policy: client cancellations do not trigger a credit refund
             sink.onCancel(() -> {
                 prepTask.dispose();
                 Disposable streamSub = activeStream.get();
@@ -255,38 +136,105 @@ public class ChatServiceImpl implements ChatService {
         });
     }
 
-    private PreparedChat prepareChat(UUID userId, ChatRequest request) {
-        return prepareChat(userId, request, event -> {});
+    private Disposable generateAndSaveAnswer(
+            FluxSink<ServerSentEvent<String>> sink,
+            StreamContext ctx,
+            PreparedChat prep,
+            ChatSession session,
+            ChatRequest request) {
+        // step 1 - emit generating status and build system + history + RAG messages for Groq
+        sink.next(streamHelper.status("generating", "Writing the answer..."));
+
+        List<Citation> citations = prep.chunks().stream().map(Citation::from).toList();
+        StringBuilder fullReply = new StringBuilder();
+        List<GroqRequest.Message> messages = PromptTemplates.buildChatMessages(
+                prep.history(), request.prompt(), prep.chunks(), request.responseStyle());
+
+        // step 2 - call Groq SSE stream (retry once if Groq completes with an empty stream)
+        Flux<String> answerStream = llmService.stream(
+                        messages, groqProperties.model(), groqProperties.chatMaxTokens(),
+                        groqProperties.chatReasoningEffort(), "ai")
+                .switchIfEmpty(Flux.defer(() -> llmService.stream(
+                        messages, groqProperties.model(), groqProperties.chatMaxTokens(),
+                        groqProperties.chatReasoningEffort(), "ai")));
+
+        // step 3 - everytime groq sends a token, append it to fullReply and forward as SSE
+        return answerStream
+                .doOnNext(fullReply::append)
+                .map(streamHelper::token)
+                .subscribe(
+                        event -> {
+                            if (!sink.isCancelled()) {
+                                sink.next(event);
+                            }
+                        },
+                        // step 4 - if groq errors mid-stream, refund credits and send error event to the client
+                        err -> {
+                            log.error("SSE stream error for session {}: {}", session.getId(), err.getMessage(), err);
+                            refundIfEligible(ctx);
+                            if (!sink.isCancelled()) {
+                                sink.next(streamHelper.error("AI service temporarily unavailable"));
+                                sink.complete();
+                            }
+                        },
+                        // step 5 - handle completion of the stream, refund if blank, otherwise save final answer + citations to postgres and emit done
+                        () -> {
+                            String answer = fullReply.toString();
+                            if (answer.isBlank()) {
+                                refundIfEligible(ctx);
+                                persistenceHelper.evictHistoryCache(ctx.userId(), session.getId());
+                                if (!sink.isCancelled()) {
+                                    sink.next(streamHelper.error(EMPTY_ANSWER_ERROR));
+                                    sink.complete();
+                                }
+                                return;
+                            }
+
+                            List<Citation> answerCitations = ChatStreamHelper.citationsForAnswer(answer, citations);
+                            persistenceHelper.saveMessage(session, Role.MODEL, answer, answerCitations);
+                            persistenceHelper.evictHistoryCache(ctx.userId(), session.getId());
+                            if (!ChatStreamHelper.isRefusal(answer) && !sink.isCancelled()) {
+                                sink.next(streamHelper.citations(answerCitations));
+                            }
+                            if (!sink.isCancelled()) {
+                                sink.next(streamHelper.done());
+                                sink.complete();
+                            }
+                        }
+                );
     }
 
+    // prepare chat for stream response - authenticate, load session/history, and run RAG retrieval
     private PreparedChat prepareChat(
-            UUID userId, ChatRequest request, Consumer<ServerSentEvent<String>> statusEmitter) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() -> new AppException("User not found", HttpStatus.NOT_FOUND));
+            UUID userId, ChatRequest request, FluxSink<ServerSentEvent<String>> sink) {
+        // step 1 - authenticate
+        User user = persistenceHelper.getRequiredUser(userId);
 
+        // step 2 - if sessionId is provided, fetch the session and its message history
         ChatSession session = null;
         List<ChatMessage> history = List.of();
-
         if (request.sessionId() != null) {
-            session = sessionRepository.findByIdAndUserId(request.sessionId(), userId)
-                    .orElseThrow(() -> new AppException("Session not found", HttpStatus.NOT_FOUND));
-            history = messageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId());
+            session = persistenceHelper.getSession(request.sessionId(), userId);
+            history = persistenceHelper.getSessionMessages(session.getId());
         }
 
+        // step 3 - decide whether to use RAG (scoped to documentId, or user has at least one READY doc)
         List<RetrievedChunk> chunks = List.of();
         boolean useRag = request.documentId() != null
                 || documentRepository.existsByUserIdAndStatus(userId, DocumentStatus.READY);
 
         boolean noRelevantContext = false;
         if (useRag) {
-            checkNotCancelled();
-            statusEmitter.accept(statusEvent("searching", "Searching your documents..."));
+            checkNotCancelled(sink);
+            sink.next(streamHelper.status("searching", "Searching your documents..."));
 
+            // step 3a - rewrite the query if there is history (instead of "what about it", ask a standalone question using prior context)
             String searchQuery = history.isEmpty()
                     ? request.prompt()
                     : llmService.rewriteQuery(history, request.prompt());
-            checkNotCancelled();
+            checkNotCancelled(sink);
 
+            // step 3b - vector db retrieval with score (perform dense search, dense similarity filtering, hybrid search, relative score filtering)
             VectorStoreService.RetrievalResult initialRetrieval =
                     vectorStoreService.retrieveWithScore(userId, searchQuery, request.documentId());
             chunks = initialRetrieval.chunks();
@@ -295,13 +243,14 @@ public class ChatServiceImpl implements ChatService {
             boolean retried = false;
             boolean hitAfterRetry = false;
 
+            // step 3c - if nothing passed the threshold and retry is enabled, rephrase with synonyms and search once more
             if (chunks.isEmpty() && Boolean.TRUE.equals(ragProperties.retryEnabled())) {
-                checkNotCancelled();
+                checkNotCancelled(sink);
                 retried = true;
-                statusEmitter.accept(statusEvent("retrying", "Nothing found, rephrasing your question..."));
+                sink.next(streamHelper.status("retrying", "Nothing found, rephrasing your question..."));
 
                 String rephrased = llmService.rephraseForWeakRetrieval(searchQuery);
-                checkNotCancelled();
+                checkNotCancelled(sink);
 
                 VectorStoreService.RetrievalResult retryRetrieval =
                         vectorStoreService.retrieveWithScore(userId, rephrased, request.documentId());
@@ -313,135 +262,44 @@ public class ChatServiceImpl implements ChatService {
             log.info("RAG retrieval complete (retried: {}, hit after retry: {}, pre-retry top score: {}, post-retry top score: {})",
                     retried, hitAfterRetry, preRetryTopScore, postRetryTopScore);
 
+            // step 4 - emit status event to the client if relevant context is found (Found 4 relevant sections)
             if (!chunks.isEmpty()) {
-                statusEmitter.accept(statusEvent("found", "Found " + chunks.size() + " relevant sections"));
+                sink.next(streamHelper.status("found", "Found " + chunks.size() + " relevant sections"));
             }
             noRelevantContext = chunks.isEmpty();
         }
 
+        checkNotCancelled(sink);
         return new PreparedChat(user, session, history, chunks, noRelevantContext);
     }
 
-    private void checkNotCancelled() {
-        if (Thread.currentThread().isInterrupted()) {
-            throw new CancellationException("Client disconnected");
-        }
-    }
-
-    private boolean hasBlankAnswer(LlmResult result) {
-        return result == null || result.answer() == null || result.answer().isBlank();
-    }
-
-    static int chatCredits(String responseStyle) {
-        return "detailed".equalsIgnoreCase(responseStyle == null ? "" : responseStyle.trim()) ? 3 : 1;
-    }
-
-    private void refundChatLimit(UUID userId, int chatCredits, boolean chatLimitCounted) {
-        if (!chatLimitCounted) {
-            return;
-        }
-        try {
-            rateLimitService.refundChatLimit(userId, chatCredits);
-        } catch (RuntimeException e) {
-            log.error("Failed to refund daily chat limit after an empty answer for user {}", userId, e);
-        }
-    }
-
-    private ServerSentEvent<String> statusEvent(String step, String message) {
-        return sse("status", toJson(Map.of("step", step, "message", message)));
-    }
-
-    private ServerSentEvent<String> sse(String event, String data) {
-        return ServerSentEvent.<String>builder().event(event).data(data).build();
-    }
-
-    private String toJson(Object value) {
-        try {
-            return objectMapper.writeValueAsString(value);
-        } catch (Exception e) {
-            return "{}";
-        }
-    }
-
-    private void evictCaches(UUID sessionId) {
-        try {
-            Cache historyCache = cacheManager.getCache("history");
-            if (historyCache != null) {
-                historyCache.evict(sessionId + ":v2");
-            }
-        } catch (Exception e) {
-            log.warn("Redis cache eviction failed for session {}: {}", sessionId, e.getMessage());
-        }
-    }
-
-    private ChatSession saveNewSession(User user, String title) {
-        return sessionRepository.save(ChatSession.builder()
-                .user(user)
-                .title(title)
-                .build());
-    }
-
-    private void saveMessage(ChatSession session, Role role, String content, List<Citation> citations) {
-        messageRepository.save(ChatMessage.builder()
-                .session(session)
-                .role(role)
-                .content(content)
-                .citations(citations)
-                .build());
-    }
-
-    private List<Citation> citationsForAnswer(String answer, List<Citation> citations) {
-        return isRefusal(answer) ? List.of() : citations;
-    }
-
-    private boolean isRefusal(String answer) {
-        return answer != null && PromptTemplates.REFUSAL_REPLY.equals(answer.trim());
-    }
-
-    private String fallbackTitle(String prompt) {
-        String title = Arrays.stream(prompt.trim().split("\\s+"))
-                .limit(5)
-                .collect(Collectors.joining(" "));
-        return title.isBlank() ? "Document Q&A" : title;
-    }
-
-    public static final class EmptyAnswerException extends RuntimeException {
-        public EmptyAnswerException() {
-            super(EMPTY_ANSWER_ERROR);
-        }
-    }
-
     @Override
-    public Page<ChatSessionResponse> getUserSessions(UUID userId, String search, Pageable pageable) {
-        Page<ChatSession> sessions = (search != null && !search.isBlank())
-                ? sessionRepository.findByUserIdAndTitleContainingIgnoreCase(userId, search, pageable)
-                : sessionRepository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
-
-        return sessions.map(s -> new ChatSessionResponse(s.getId(), s.getTitle(), s.getCreatedAt()));
-    }
-
-    @Override
-    @Cacheable(value = "history", key = "#sessionId + ':v2'")
+    @Cacheable(value = "history", key = "#userId + ':' + #sessionId + ':v2'")
     public List<ChatMessageResponse> getSessionHistory(UUID userId, UUID sessionId) {
-        ChatSession session = sessionRepository.findByIdAndUserId(sessionId, userId)
-                .orElseThrow(() -> new AppException("Session not found", HttpStatus.NOT_FOUND));
-
-        return messageRepository.findBySessionIdOrderByCreatedAtAsc(session.getId()).stream()
-                .map(m -> new ChatMessageResponse(
-                        m.getRole(),
-                        m.getContent(),
-                        m.getCreatedAt(),
-                        citationsForAnswer(m.getContent(),
-                                m.getCitations() != null ? m.getCitations() : List.of())))
-                .toList();
+        return persistenceHelper.getSessionHistory(userId, sessionId);
     }
 
     @Override
     @Transactional
-    @CacheEvict(value = "history", key = "#sessionId + ':v2'")
+    @CacheEvict(value = "history", key = "#userId + ':' + #sessionId + ':v2'")
     public void deleteSession(UUID userId, UUID sessionId) {
-        ChatSession session = sessionRepository.findByIdAndUserId(sessionId, userId)
-                .orElseThrow(() -> new AppException("Session not found", HttpStatus.NOT_FOUND));
-        sessionRepository.delete(session);
+        persistenceHelper.deleteSession(userId, sessionId);
+    }
+
+    @Override
+    public Page<ChatSessionResponse> getUserSessions(UUID userId, String search, Pageable pageable) {
+        return persistenceHelper.getUserSessions(userId, search, pageable);
+    }
+
+    private void checkNotCancelled(FluxSink<ServerSentEvent<String>> sink) {
+        if (sink.isCancelled() || Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("Client disconnected");
+        }
+    }
+
+    private void refundIfEligible(StreamContext ctx) {
+        if (ctx.counted() && ctx.refunded().compareAndSet(false, true)) {
+            chatQuotaService.refundCredits(ctx.userId(), ctx.requestId(), ctx.credits());
+        }
     }
 }

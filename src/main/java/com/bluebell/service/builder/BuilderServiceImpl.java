@@ -4,8 +4,8 @@ import com.bluebell.config.GroqProperties;
 import com.bluebell.dto.external.GroqRequest;
 import com.bluebell.dto.request.BuilderRequest;
 import com.bluebell.exception.AppException;
-import com.bluebell.service.chat.LlmService;
-import com.bluebell.service.chat.PromptTemplates;
+import com.bluebell.service.llm.LlmService;
+import com.bluebell.service.llm.PromptTemplates;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,7 +48,7 @@ public class BuilderServiceImpl implements BuilderService {
                 : null;
 
         return Flux.defer(() -> llmService
-                .streamResponse(messages, model, groqProperties.builderMaxTokens(), reasoningEffort, "builder")
+                .stream(messages, model, groqProperties.builderMaxTokens(), reasoningEffort, "builder")
                 .map(token -> sse("token", toJson(Map.of("text", token))))
                 .concatWith(Flux.just(sse("done", "[DONE]")))
                 .onErrorResume(err -> {

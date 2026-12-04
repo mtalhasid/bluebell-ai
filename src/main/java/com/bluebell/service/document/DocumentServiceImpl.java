@@ -56,7 +56,6 @@ public class DocumentServiceImpl implements DocumentService {
 
         // Cross-bean call after DB save commits so the async worker sees the persisted Document
         ingestionService.processDocumentAsync(document.getId(), userId, fileBytes, fileName);
-
         return toResponse(document);
     }
 

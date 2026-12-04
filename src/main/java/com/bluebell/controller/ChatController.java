@@ -28,14 +28,6 @@ import java.util.UUID;
 public class ChatController {
     private final ChatService chatService;
 
-    @PostMapping
-    public ResponseEntity<ApiResponse<ChatResponse>> chat(@Valid @RequestBody ChatRequest request) {
-        UUID userId = getAuthenticatedUserId();
-        log.info("Chat request from user {}", userId);
-        ChatResponse data = chatService.chat(userId, request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(success(HttpStatus.CREATED, data, "Chat Processed"));
-    }
-
     @PostMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public Flux<ServerSentEvent<String>> streamChat(@Valid @RequestBody ChatRequest request) {
         UUID userId = getAuthenticatedUserId();

@@ -1,6 +1,6 @@
-package com.bluebell.security;
+package com.bluebell.middleware;
 
-import com.bluebell.repository.UserRepository;
+import com.bluebell.service.auth.JwtService;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,7 +18,6 @@ import java.util.UUID;
 @Component
 @RequiredArgsConstructor
 public class JwtFilter extends OncePerRequestFilter {
-    private final UserRepository userRepository;
     private final JwtService jwtService;
 
     @Override

@@ -12,12 +12,4 @@ public record ChatRequest(
     UUID documentId,
 
     String responseStyle
-) {
-    public ChatRequest(String prompt, UUID sessionId) {
-        this(prompt, sessionId, null, null);
-    }
-
-    public ChatRequest(String prompt, UUID sessionId, UUID documentId) {
-        this(prompt, sessionId, documentId, null);
-    }
-}
+) {}

@@ -4,22 +4,22 @@ import com.bluebell.BluebellApplication;
 import com.bluebell.config.GroqProperties;
 import com.bluebell.config.RagProperties;
 import com.bluebell.config.UpstashVectorProperties;
-import com.bluebell.dto.request.ChatRequest;
+import com.bluebell.dto.external.GroqRequest;
 import com.bluebell.dto.response.RetrievedChunk;
 import com.bluebell.entity.Document;
 import com.bluebell.entity.DocumentStatus;
 import com.bluebell.entity.User;
 import com.bluebell.repository.DocumentRepository;
 import com.bluebell.repository.UserRepository;
-import com.bluebell.service.chat.LlmService;
-import com.bluebell.service.chat.PromptTemplates;
-import com.bluebell.service.chat.ChatServiceImpl;
+import com.bluebell.service.llm.LlmService;
+import com.bluebell.service.llm.PromptTemplates;
 import com.bluebell.service.document.DocumentIngestionService;
 import com.bluebell.service.rag.VectorStoreService;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import reactor.core.publisher.Flux;
 import reactor.core.scheduler.Schedulers;
 
 import java.io.IOException;
@@ -254,8 +254,7 @@ public final class RetrievalEvaluationRunner {
                     retryRunStatus = "disabled (rag.retry-enabled=false)";
                 }
                 EndToEndRun endToEndRun = runEndToEnd(
-                        evalUserId, endToEndCases, context.getBean(ChatServiceImpl.class),
-                        tokenPacer, groqProperties);
+                        endToEndCases, llmService, tokenPacer, groqProperties);
                 endToEndRows = endToEndRun.rows();
                 actualGroqCalls += endToEndRun.groqCalls();
             }
@@ -552,9 +551,8 @@ public final class RetrievalEvaluationRunner {
     }
 
     private EndToEndRun runEndToEnd(
-            UUID userId,
             List<EndToEndCase> cases,
-            ChatServiceImpl chatService,
+            LlmService llmService,
             TokenPacer tokenPacer,
             GroqProperties groqProperties) {
         List<EndToEndRow> rows = new ArrayList<>();
@@ -573,11 +571,18 @@ public final class RetrievalEvaluationRunner {
                 }
             };
             try {
-                var response = chatService.chatWithEvaluation(
-                        userId,
-                        new ChatRequest(evaluationCase.question().question(), null, null, null),
-                        beforeGroqCall);
-                String answer = response.reply() == null ? "" : response.reply();
+                String answer;
+                if (evaluationCase.context().isEmpty()) {
+                    answer = PromptTemplates.REFUSAL_REPLY;
+                } else {
+                    answer = streamEvalAnswer(evaluationCase, llmService, groqProperties, beforeGroqCall);
+                    if (answer.isBlank()) {
+                        answer = streamEvalAnswer(evaluationCase, llmService, groqProperties, beforeGroqCall);
+                        if (answer.isBlank()) {
+                            throw new IllegalStateException("AI service returned an empty answer after retry.");
+                        }
+                    }
+                }
                 boolean refused = PromptTemplates.REFUSAL_REPLY.equals(answer.trim());
                 rows.add(new EndToEndRow(
                         evaluationCase.question(),
@@ -603,9 +608,28 @@ public final class RetrievalEvaluationRunner {
         return new EndToEndRun(List.copyOf(rows), groqCalls);
     }
 
+    private String streamEvalAnswer(
+            EndToEndCase evaluationCase,
+            LlmService llmService,
+            GroqProperties groqProperties,
+            Runnable beforeGroqCall) {
+        beforeGroqCall.run();
+        List<GroqRequest.Message> messages = PromptTemplates.buildChatMessages(
+                List.of(), evaluationCase.question().question(), evaluationCase.context(), null);
+        List<String> tokens = Flux.defer(() -> llmService.stream(
+                        messages,
+                        groqProperties.model(),
+                        groqProperties.chatMaxTokens(),
+                        groqProperties.chatReasoningEffort(),
+                        "ai"))
+                .collectList()
+                .block();
+        return tokens == null ? "" : String.join("", tokens);
+    }
+
     private long estimateAnswerTokens(EndToEndCase evaluationCase, int maxTokens) {
         String context = PromptTemplates.buildRagSystemPrompt(evaluationCase.context());
-        String userPrompt = evaluationCase.question().question() + PromptTemplates.FIRST_TURN_JSON_SUFFIX;
+        String userPrompt = evaluationCase.question().question();
         return context.getBytes(StandardCharsets.UTF_8).length
                 + userPrompt.getBytes(StandardCharsets.UTF_8).length
                 + 1024

@@ -8,3 +8,12 @@ public record UpstashUpsertItem(
         String data,
         Map<String, Object> metadata
 ) {}
+/**{
+  "id": "abc-123:4",
+  "data": "Spring Boot simplifies...",
+  "metadata": {
+    "documentId": "abc-123",
+    "fileName": "notes.pdf",
+    "chunkIndex": 4
+  }
+} */

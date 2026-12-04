@@ -1,6 +1,5 @@
 package com.bluebell;
 
-import com.bluebell.client.GroqClient;
 import com.bluebell.client.UpstashVectorClient;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -14,7 +13,6 @@ import org.springframework.web.service.registry.ImportHttpServices;
 @EnableAsync
 @ConfigurationPropertiesScan
 @ImportHttpServices(group = "upstash-vector", types = UpstashVectorClient.class)
-@ImportHttpServices(group = "groq", types = GroqClient.class)
 public class BluebellApplication {
 
 	public static void main(String[] args) {

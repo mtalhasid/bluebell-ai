@@ -43,7 +43,7 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiResponse<Void>> handleAppException(MethodArgumentNotValidException e) {
+    public ResponseEntity<ApiResponse<Void>> handleValidationException(MethodArgumentNotValidException e) {
         String message = e.getBindingResult().getFieldErrors().stream().map(err -> err.getField() + ": " + err.getDefaultMessage())
                 .collect(Collectors.joining(", "));
 
@@ -52,7 +52,7 @@ public class GlobalExceptionHandler {
                 ApiResponse.<Void>builder()
                         .success(false)
                         .statusCode(HttpStatus.BAD_REQUEST.value())
-                        .message(e.getMessage())
+                        .message(message)
                         .build()
         );
     }

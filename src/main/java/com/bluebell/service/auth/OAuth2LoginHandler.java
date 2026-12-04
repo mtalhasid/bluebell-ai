@@ -1,4 +1,4 @@
-package com.bluebell.security;
+package com.bluebell.service.auth;
 
 import com.bluebell.entity.User;
 import com.bluebell.repository.UserRepository;

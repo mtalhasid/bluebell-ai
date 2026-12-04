@@ -1,11 +1,17 @@
-package com.bluebell.service.chat;
+package com.bluebell.service.llm;
 
+import com.bluebell.dto.external.GroqRequest;
 import com.bluebell.dto.response.RetrievedChunk;
+import com.bluebell.entity.ChatMessage;
+import com.bluebell.entity.Role;
 
+import java.util.ArrayList;
 import java.util.List;
 
 // Central place for all LLM system and helper prompts
 public final class PromptTemplates {
+
+    private static final int MAX_CHAT_HISTORY_MESSAGES = 10;
 
     private PromptTemplates() {}
 
@@ -22,9 +28,6 @@ public final class PromptTemplates {
             Rephrase the question into a concise search query using synonyms, related concepts, \
             and formal or textbook terminology that a document is likely to use. \
             Return ONLY the rephrased search query, nothing else.""";
-
-    public static final String FIRST_TURN_JSON_SUFFIX =
-            "\n\nRespond ONLY in valid JSON: {\"title\": \"5 word title\", \"answer\": \"your answer\"}";
 
     public static final String RAG_SYSTEM_HEADER = """
             You are Bluebell, an accurate document assistant.
@@ -59,6 +62,33 @@ public final class PromptTemplates {
                     i + 1, chunk.fileName(), chunk.chunkIndex(), chunk.content()));
         }
         return sb.toString();
+    }
+
+    public static List<GroqRequest.Message> buildChatMessages(
+            List<ChatMessage> history, String prompt, List<RetrievedChunk> contextChunks, String responseStyle) {
+        List<GroqRequest.Message> messages = new ArrayList<>();
+        String styleInstruction = resolveStyleInstruction(responseStyle);
+        if (contextChunks != null && !contextChunks.isEmpty()) {
+            String ragPrompt = buildRagSystemPrompt(contextChunks);
+            if (!styleInstruction.isEmpty()) {
+                ragPrompt = ragPrompt + "\n" + styleInstruction;
+            }
+            messages.add(new GroqRequest.Message("system", ragPrompt));
+        } else if (!styleInstruction.isEmpty()) {
+            messages.add(new GroqRequest.Message("system", "You are Bluebell, a helpful AI assistant.\n\n" + styleInstruction));
+        }
+        appendRecentHistory(messages, history, MAX_CHAT_HISTORY_MESSAGES);
+        messages.add(new GroqRequest.Message("user", prompt));
+        return messages;
+    }
+
+    public static void appendRecentHistory(List<GroqRequest.Message> target, List<ChatMessage> history, int limit) {
+        int startIdx = Math.max(0, history.size() - limit);
+        for (int i = startIdx; i < history.size(); i++) {
+            ChatMessage msg = history.get(i);
+            String role = msg.getRole() == Role.MODEL ? "assistant" : "user";
+            target.add(new GroqRequest.Message(role, msg.getContent()));
+        }
     }
 
     public static final String BUILDER_SYSTEM_PROMPT = """

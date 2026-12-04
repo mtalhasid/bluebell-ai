@@ -44,7 +44,7 @@ public class RedisConfig implements CachingConfigurer {
                 .build();
     }
 
-    // StringRedisTemplate for raw INCR/EXPIRE ops used by RateLimitService
+    // StringRedisTemplate for atomic Lua quota ops used by ChatQuotaService
     @Bean
     @ConditionalOnBean(RedisConnectionFactory.class)
     public StringRedisTemplate stringRedisTemplate(RedisConnectionFactory connectionFactory) {

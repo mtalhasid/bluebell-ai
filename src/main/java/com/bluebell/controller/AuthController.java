@@ -9,11 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -38,14 +34,6 @@ public class AuthController {
     public ResponseEntity<ApiResponse<UserResponse>> getMe() {
         UserResponse data = authService.getMe();
         return ResponseEntity.ok(success(HttpStatus.OK, data));
-    }
-
-    @DeleteMapping("/me")
-    public ResponseEntity<ApiResponse<Void>> deleteUser() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        UUID id = (UUID) authentication.getPrincipal();
-        authService.deleteUser(id);
-        return ResponseEntity.ok(success(HttpStatus.OK, null));
     }
 
     private static <T> ApiResponse<T> success(HttpStatus status, T data) {
