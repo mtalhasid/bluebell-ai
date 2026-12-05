@@ -1,0 +1,302 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1760 990" width="1760" height="990">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d4d4d4" />
+    </marker>
+    <style>
+      .bg { fill: #121212; }
+      .box { fill: #181818; stroke: #d4d4d4; stroke-width: 1.4; rx: 4; ry: 4; }
+      .store { fill: #151515; stroke: #d4d4d4; stroke-width: 1.4; rx: 4; ry: 4; }
+      .pill { fill: #262626; stroke: #666666; stroke-width: 1; rx: 3; ry: 3; }
+      .title { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 17px; font-weight: 700; fill: #ffffff; }
+      .subtitle { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12.5px; fill: #ededed; }
+      .bullet { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 14px; fill: #ffffff; }
+      .code { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 13.5px; font-weight: 500; fill: #ffffff; }
+      .route { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-size: 12px; font-weight: 500; fill: #ffffff; }
+      .verb { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 12px; font-weight: 700; fill: #ffffff; }
+      .edge-label { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 11.5px; font-weight: 600; fill: #ffffff; letter-spacing: 0.3px; }
+      .line { fill: none; stroke: #c4c4c4; stroke-width: 1.45; stroke-linejoin: round; stroke-linecap: round; }
+      .halo { fill: #121212; }
+    </style>
+  </defs>
+
+  <rect class="bg" width="1760" height="990" />
+
+  <!-- ==================== LEFT: CLIENT & MIDDLEWARE ==================== -->
+  <!-- Client -->
+  <rect class="box" x="28" y="432" width="132" height="92" />
+  <text x="94" y="472" text-anchor="middle" class="title">Client</text>
+  <text x="94" y="496" text-anchor="middle" class="subtitle">React SPA (SSE)</text>
+
+  <!-- Middleware Rail -->
+  <rect class="box" x="204" y="24" width="206" height="940" />
+  <text x="307" y="58" text-anchor="middle" class="title">Middleware</text>
+  <line x1="220" y1="72" x2="394" y2="72" stroke="#404040" stroke-width="1" />
+  <text x="220" y="102" class="bullet">• JwtFilter (JWT auth)</text>
+  <text x="220" y="130" class="bullet">• CORS &amp; SecurityChain</text>
+  <text x="220" y="158" class="bullet">• @Valid validation</text>
+  <text x="220" y="186" class="bullet">• GlobalExceptionHandler</text>
+  <text x="220" y="226" class="subtitle">Stateless bearer auth</text>
+  <text x="220" y="244" class="subtitle">across protected routes</text>
+
+  <!-- Client <-> Middleware -->
+  <path class="line" d="M 160 478 L 204 478" marker-start="url(#arrow)" marker-end="url(#arrow)" />
+
+  <!-- ==================== CENTER: SERVICES ==================== -->
+  <!-- 1. Auth Service -->
+  <rect class="box" x="678" y="24" width="282" height="142" />
+  <text x="819" y="52" text-anchor="middle" class="title">Auth Service</text>
+  <line x1="694" y1="64" x2="944" y2="64" stroke="#404040" stroke-width="1" />
+  <text x="696" y="88" class="bullet">•</text>
+  <rect class="pill" x="710" y="72" width="88" height="24" />
+  <text x="720" y="88" class="code">refresh()</text>
+  <text x="696" y="118" class="bullet">•</text>
+  <rect class="pill" x="710" y="102" width="80" height="24" />
+  <text x="720" y="118" class="code">logout()</text>
+  <text x="696" y="148" class="bullet">•</text>
+  <rect class="pill" x="710" y="132" width="72" height="24" />
+  <text x="720" y="148" class="code">getMe()</text>
+  <text x="792" y="148" class="subtitle">+ OAuth2LoginHandler</text>
+
+  <!-- 2. Document Service -->
+  <rect class="box" x="678" y="202" width="282" height="138" />
+  <text x="819" y="230" text-anchor="middle" class="title">Document Service</text>
+  <line x1="694" y1="242" x2="944" y2="242" stroke="#404040" stroke-width="1" />
+  <text x="696" y="268" class="bullet">•</text>
+  <rect class="pill" x="710" y="252" width="82" height="24" />
+  <text x="720" y="268" class="code">upload()</text>
+  <text x="696" y="300" class="bullet">•</text>
+  <rect class="pill" x="710" y="284" width="146" height="24" />
+  <text x="720" y="300" class="code">deleteDocument()</text>
+  <text x="696" y="328" class="subtitle">Saves PENDING row &amp; triggers @Async</text>
+
+  <!-- 3. Document Ingestion Service -->
+  <rect class="box" x="1030" y="202" width="310" height="138" />
+  <text x="1185" y="230" text-anchor="middle" class="title">Document Ingestion Service</text>
+  <line x1="1046" y1="242" x2="1324" y2="242" stroke="#404040" stroke-width="1" />
+  <text x="1048" y="268" class="bullet">•</text>
+  <rect class="pill" x="1062" y="252" width="198" height="24" />
+  <text x="1072" y="268" class="code">processDocumentAsync()</text>
+  <text x="1048" y="300" class="bullet">•</text>
+  <rect class="pill" x="1062" y="284" width="108" height="24" />
+  <text x="1072" y="300" class="code">chunkText()</text>
+  <text x="1048" y="328" class="subtitle">Apache Tika parse · 800-char chunks</text>
+
+  <!-- 4. Vector Store Service -->
+  <rect class="box" x="1030" y="382" width="310" height="146" />
+  <text x="1185" y="410" text-anchor="middle" class="title">Vector Store Service</text>
+  <line x1="1046" y1="422" x2="1324" y2="422" stroke="#404040" stroke-width="1" />
+  <text x="1048" y="446" class="bullet">•</text>
+  <rect class="pill" x="1062" y="430" width="132" height="24" />
+  <text x="1072" y="446" class="code">upsertChunks()</text>
+  <text x="1048" y="476" class="bullet">•</text>
+  <rect class="pill" x="1062" y="460" width="166" height="24" />
+  <text x="1072" y="476" class="code">retrieveWithScore()</text>
+  <text x="1048" y="506" class="bullet">•</text>
+  <rect class="pill" x="1062" y="490" width="146" height="24" />
+  <text x="1072" y="506" class="code">deleteDocument()</text>
+
+  <!-- 5. Chat Service -->
+  <rect class="box" x="678" y="564" width="282" height="168" />
+  <text x="819" y="592" text-anchor="middle" class="title">Chat Service</text>
+  <line x1="694" y1="604" x2="944" y2="604" stroke="#404040" stroke-width="1" />
+  <text x="696" y="630" class="bullet">•</text>
+  <rect class="pill" x="710" y="614" width="112" height="24" />
+  <text x="720" y="630" class="code">streamChat()</text>
+  <text x="696" y="660" class="bullet">•</text>
+  <rect class="pill" x="710" y="644" width="120" height="24" />
+  <text x="720" y="660" class="code">prepareChat()</text>
+  <text x="696" y="690" class="bullet">•</text>
+  <rect class="pill" x="710" y="674" width="204" height="24" />
+  <text x="720" y="690" class="code">generateAndSaveAnswer()</text>
+  <text x="696" y="718" class="subtitle">+ Persistence &amp; Stream helpers</text>
+
+  <!-- 6. Chat Quota Service -->
+  <rect class="box" x="1030" y="582" width="310" height="130" />
+  <text x="1185" y="610" text-anchor="middle" class="title">Chat Quota Service</text>
+  <line x1="1046" y1="622" x2="1324" y2="622" stroke="#404040" stroke-width="1" />
+  <text x="1048" y="646" class="bullet">•</text>
+  <rect class="pill" x="1062" y="630" width="146" height="24" />
+  <text x="1072" y="646" class="code">consumeCredits()</text>
+  <text x="1048" y="676" class="bullet">•</text>
+  <rect class="pill" x="1062" y="660" width="138" height="24" />
+  <text x="1072" y="676" class="code">refundCredits()</text>
+  <text x="1048" y="700" class="subtitle">Short/Auto: 1 credit · Detailed: 3 credits</text>
+
+  <!-- 7. LLM Service -->
+  <rect class="box" x="1030" y="770" width="310" height="158" />
+  <text x="1185" y="798" text-anchor="middle" class="title">LLM Service</text>
+  <line x1="1046" y1="810" x2="1324" y2="810" stroke="#404040" stroke-width="1" />
+  <text x="1048" y="834" class="bullet">•</text>
+  <rect class="pill" x="1062" y="818" width="84" height="24" />
+  <text x="1072" y="834" class="code">stream()</text>
+  <text x="1048" y="864" class="bullet">•</text>
+  <rect class="pill" x="1062" y="848" width="132" height="24" />
+  <text x="1072" y="864" class="code">rewriteQuery()</text>
+  <text x="1048" y="894" class="bullet">•</text>
+  <rect class="pill" x="1062" y="878" width="226" height="24" />
+  <text x="1072" y="894" class="code">rephraseForWeakRetrieval()</text>
+  <text x="1048" y="918" class="subtitle">Resilience4j CircuitBreaker + Retry</text>
+
+  <!-- 8. Builder Service -->
+  <rect class="box" x="678" y="856" width="248" height="108" />
+  <text x="802" y="884" text-anchor="middle" class="title">Builder Service</text>
+  <line x1="694" y1="896" x2="910" y2="896" stroke="#404040" stroke-width="1" />
+  <text x="696" y="924" class="bullet">•</text>
+  <rect class="pill" x="710" y="908" width="98" height="24" />
+  <text x="720" y="924" class="code">streamUi()</text>
+  <text x="696" y="950" class="subtitle">Standalone HTML UI via SSE</text>
+
+  <!-- ==================== RIGHT: STORES & EXTERNAL AI (NO ICONS) ==================== -->
+  <!-- PostgreSQL -->
+  <rect class="store" x="1454" y="24" width="278" height="278" />
+  <text x="1593" y="54" text-anchor="middle" class="title">PostgreSQL</text>
+  <line x1="1470" y1="66" x2="1716" y2="66" stroke="#404040" stroke-width="1" />
+  <text x="1472" y="96" class="bullet">• users &amp; refresh_token</text>
+  <text x="1472" y="126" class="bullet">• documents (PENDING → READY)</text>
+  <text x="1472" y="156" class="bullet">• chat_sessions</text>
+  <text x="1472" y="186" class="bullet">• chat_messages + citations (JSONB)</text>
+  <text x="1472" y="232" class="subtitle">Supabase Session Pooler (JPA)</text>
+
+  <!-- Upstash Vector -->
+  <rect class="store" x="1454" y="376" width="278" height="156" />
+  <text x="1593" y="406" text-anchor="middle" class="title">Upstash Vector</text>
+  <line x1="1470" y1="418" x2="1716" y2="418" stroke="#404040" stroke-width="1" />
+  <text x="1472" y="446" class="bullet">• Namespace = userId (tenant isolation)</text>
+  <text x="1472" y="474" class="bullet">• ID prefix = documentId:</text>
+  <text x="1472" y="502" class="bullet">• Dense gate (0.65) + Hybrid rank</text>
+
+  <!-- Upstash Redis -->
+  <rect class="store" x="1454" y="572" width="278" height="158" />
+  <text x="1593" y="602" text-anchor="middle" class="title">Upstash Redis</text>
+  <line x1="1470" y1="614" x2="1716" y2="614" stroke="#404040" stroke-width="1" />
+  <text x="1472" y="642" class="bullet">• 24h credit quota Lua (rl:chat:)</text>
+  <text x="1472" y="670" class="bullet">• Idempotent refund keys</text>
+  <text x="1472" y="698" class="bullet">• History cache (userId:sessionId)</text>
+
+  <!-- Groq API -->
+  <rect class="store" x="1454" y="770" width="278" height="158" />
+  <text x="1593" y="800" text-anchor="middle" class="title">Groq API</text>
+  <line x1="1470" y1="812" x2="1716" y2="812" stroke="#404040" stroke-width="1" />
+  <text x="1472" y="840" class="bullet">• Chat SSE completions ("ai" CB)</text>
+  <text x="1472" y="868" class="bullet">• UI Builder SSE ("builder" CB)</text>
+  <text x="1472" y="896" class="bullet">• Query rewrite &amp; rephrase</text>
+
+  <!-- ==================== ROUTE ARROWS (MIDDLEWARE -> SERVICES) ==================== -->
+  <!-- Auth routes -->
+  <path class="line" d="M 410 92 L 678 92" marker-end="url(#arrow)" />
+  <rect class="halo" x="418" y="46" width="252" height="58" />
+  <text x="422" y="66" class="verb">GET</text>
+  <rect class="pill" x="454" y="50" width="212" height="22" />
+  <text x="560" y="65" text-anchor="middle" class="route">/oauth2/authorization/google</text>
+  <text x="422" y="96" class="verb">POST/GET</text>
+  <rect class="pill" x="492" y="80" width="174" height="22" />
+  <text x="579" y="95" text-anchor="middle" class="route">/api/v1/auth/*</text>
+
+  <!-- Document routes -->
+  <path class="line" d="M 410 271 L 678 271" marker-end="url(#arrow)" />
+  <rect class="halo" x="418" y="224" width="252" height="66" />
+  <text x="422" y="244" class="verb">POST/GET</text>
+  <rect class="pill" x="492" y="228" width="174" height="22" />
+  <text x="579" y="243" text-anchor="middle" class="route">/api/v1/documents</text>
+  <text x="422" y="274" class="verb">GET/DEL</text>
+  <rect class="pill" x="484" y="258" width="182" height="22" />
+  <text x="575" y="273" text-anchor="middle" class="route">/api/v1/documents/{id}</text>
+
+  <!-- Chat routes -->
+  <path class="line" d="M 410 644 L 678 644" marker-end="url(#arrow)" />
+  <rect class="halo" x="418" y="582" width="252" height="86" />
+  <text x="422" y="602" class="verb">POST</text>
+  <rect class="pill" x="464" y="586" width="202" height="22" />
+  <text x="565" y="601" text-anchor="middle" class="route">/api/v1/chat/stream</text>
+  <text x="422" y="632" class="verb">GET</text>
+  <rect class="pill" x="464" y="616" width="202" height="22" />
+  <text x="565" y="631" text-anchor="middle" class="route">/api/v1/chat/sessions</text>
+  <text x="422" y="662" class="verb">GET/DEL</text>
+  <rect class="pill" x="484" y="646" width="182" height="22" />
+  <text x="575" y="661" text-anchor="middle" class="route">/api/v1/chat/history/{id}</text>
+
+  <!-- Builder route -->
+  <path class="line" d="M 410 910 L 678 910" marker-end="url(#arrow)" />
+  <rect class="halo" x="420" y="886" width="248" height="32" />
+  <text x="424" y="906" class="verb">POST</text>
+  <rect class="pill" x="468" y="890" width="196" height="22" />
+  <text x="566" y="905" text-anchor="middle" class="route">/api/builder/stream</text>
+
+  <!-- ==================== INTER-SERVICE & STORE ARROWS ==================== -->
+  <!-- Auth -> PostgreSQL (0 crossings) -->
+  <path class="line" d="M 960 92 L 1454 92" marker-end="url(#arrow)" />
+  <rect class="halo" x="1130" y="81" width="144" height="20" />
+  <text x="1202" y="96" text-anchor="middle" class="edge-label">USERS &amp; TOKENS</text>
+
+  <!-- Document Service -> Document Ingestion (@Async, 0 crossings) -->
+  <path class="line" d="M 960 271 L 1030 271" marker-end="url(#arrow)" />
+  <rect class="halo" x="969" y="248" width="52" height="16" />
+  <text x="995" y="260" text-anchor="middle" class="edge-label">@Async</text>
+
+  <!-- Document Service -> PostgreSQL (0 crossings) -->
+  <path class="line" d="M 914 202 L 914 182 L 1454 182" marker-end="url(#arrow)" />
+  <rect class="halo" x="1078" y="171" width="212" height="20" />
+  <text x="1184" y="186" text-anchor="middle" class="edge-label">SAVE PENDING / DELETE ROW</text>
+
+  <!-- Document Ingestion -> PostgreSQL (0 crossings) -->
+  <path class="line" d="M 1340 246 L 1454 246" marker-end="url(#arrow)" />
+  <rect class="halo" x="1348" y="220" width="102" height="20" />
+  <text x="1399" y="234" text-anchor="middle" class="edge-label">STATUS: READY</text>
+
+  <!-- Document Ingestion -> Vector Store (0 crossings) -->
+  <path class="line" d="M 1185 340 L 1185 382" marker-end="url(#arrow)" />
+  <rect class="halo" x="1124" y="352" width="122" height="18" />
+  <text x="1185" y="365" text-anchor="middle" class="edge-label">UPSERT CHUNKS</text>
+
+  <!-- Document Service -> Vector Store (0 crossings) -->
+  <path class="line" d="M 840 340 L 840 422 L 1030 422" marker-end="url(#arrow)" />
+  <rect class="halo" x="858" y="411" width="154" height="18" />
+  <text x="935" y="425" text-anchor="middle" class="edge-label">DELETE VECTORS FIRST</text>
+
+  <!-- Vector Store -> Upstash Vector (0 crossings) -->
+  <path class="line" d="M 1340 455 L 1454 455" marker-end="url(#arrow)" />
+  <rect class="halo" x="1346" y="430" width="106" height="18" />
+  <text x="1399" y="443" text-anchor="middle" class="edge-label">UPSERT / QUERY</text>
+
+  <!-- Chat Service -> Vector Store (0 crossings) -->
+  <path class="line" d="M 840 564 L 840 486 L 1030 486" marker-end="url(#arrow)" />
+  <rect class="halo" x="850" y="475" width="166" height="18" />
+  <text x="933" y="489" text-anchor="middle" class="edge-label">FETCH RELEVANT CHUNKS</text>
+
+  <!-- Chat Service -> Chat Quota Service (0 crossings) -->
+  <path class="line" d="M 960 638 L 1030 638" marker-end="url(#arrow)" />
+  <rect class="halo" x="968" y="614" width="54" height="18" />
+  <text x="995" y="627" text-anchor="middle" class="edge-label">QUOTA</text>
+
+  <!-- Chat Quota Service -> Upstash Redis (0 crossings) -->
+  <path class="line" d="M 1340 638 L 1454 638" marker-end="url(#arrow)" />
+  <rect class="halo" x="1352" y="614" width="90" height="18" />
+  <text x="1397" y="627" text-anchor="middle" class="edge-label">LUA QUOTA</text>
+
+  <!-- Chat Service -> Upstash Redis (History Cache, 0 crossings) -->
+  <path class="line" d="M 960 708 L 994 708 L 994 742 L 1398 742 L 1398 696 L 1454 696" marker-end="url(#arrow)" />
+  <rect class="halo" x="1114" y="731" width="168" height="20" />
+  <text x="1198" y="746" text-anchor="middle" class="edge-label">CACHE / EVICT HISTORY</text>
+
+  <!-- Chat Service -> LLM Service (0 crossings) -->
+  <path class="line" d="M 840 732 L 840 812 L 1030 812" marker-end="url(#arrow)" />
+  <rect class="halo" x="854" y="801" width="156" height="18" />
+  <text x="932" y="815" text-anchor="middle" class="edge-label">PROMPT &amp; REWRITES</text>
+
+  <!-- Builder Service -> LLM Service (0 crossings) -->
+  <path class="line" d="M 926 910 L 994 910 L 994 880 L 1030 880" marker-end="url(#arrow)" />
+  <rect class="halo" x="934" y="920" width="96" height="18" />
+  <text x="982" y="933" text-anchor="middle" class="edge-label">HTML STREAM</text>
+
+  <!-- LLM Service -> Groq API (0 crossings) -->
+  <path class="line" d="M 1340 848 L 1454 848" marker-end="url(#arrow)" />
+  <rect class="halo" x="1350" y="824" width="96" height="18" />
+  <text x="1398" y="837" text-anchor="middle" class="edge-label">SSE STREAM</text>
+
+  <!-- Chat Service -> PostgreSQL (SAVE CHAT - only 1 clean bridge hop across y=455) -->
+  <path class="line" d="M 960 572 L 994 572 L 994 548 L 1398 548 L 1398 462 M 1398 448 L 1398 282 L 1454 282" marker-end="url(#arrow)" />
+  <path class="line" d="M 1398 462 A 7 7 0 0 1 1398 448" />
+  <rect class="halo" x="1356" y="330" width="84" height="20" />
+  <text x="1398" y="344" text-anchor="middle" class="edge-label">SAVE CHAT</text>
+</svg>

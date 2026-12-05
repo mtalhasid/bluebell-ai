@@ -16,6 +16,10 @@ Bluebell gives each user a private knowledge base built from their documents. As
 | Retrieval and cache | Vector DB (hybrid dense + keyword, with a dense relevance gate), Redis |
 | AI and parsing | Groq, Apache Tika |
 
+## Architecture
+
+<img src="docs/architecture.svg" width="100%" alt="Bluebell AI System Architecture">
+
 ## Demo
 
 ### Chat and RAG
@@ -46,22 +50,6 @@ Generate and edit a live HTML interface.
 - **Live chat:** status steps and answer text stream as they are generated, followed by citations for supported answers. Past conversations can be searched and resumed.
 - **Interactive UI Builder:** generate standalone HTML, preview it, inspect the code, and iterate with follow-up edits.
 - **Async ingestion:** uploads return immediately and move through PENDING, PROCESSING, READY, or FAILED.
-
-## Architecture
-
-```mermaid
-flowchart LR
-  browser["Browser"] -->|JWT| api["Spring Boot API"]
-  api --> postgres[("PostgreSQL")]
-  api --> redis[("Upstash Redis")]
-  api -->|Upload| ingestion["Parse and chunk"]
-  ingestion --> vector[("Upstash Vector<br/>One namespace per user")]
-  api -->|Question| vector
-  vector -->|Ranked chunks| api
-  api -->|Prompt and chunks| groq["Groq"]
-  groq -->|Stream| api
-  api -->|SSE| browser
-```
 
 ## Design decisions
 
